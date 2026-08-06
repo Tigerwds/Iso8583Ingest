@@ -1,0 +1,98 @@
+# Local development stack for iso8583-ingest.
+#
+#   docker compose up -d                  # Oracle + Kafka
+#   docker compose --profile tools up -d  # ...plus the Kafka web UI on :8081
+#   docker compose down                   # stop (data survives)
+#   docker compose down -v                # stop and wipe all data
+#
+# Note: this stack is for running the app locally. Integration tests use
+# Testcontainers, which spins up its own throwaway containers and ignores this file.
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # Oracle Database 23ai Free
+  # ---------------------------------------------------------------------------
+  # First startup initializes the database and takes a few minutes even with the
+  # faststart image. Subsequent starts are quick because oracle-data persists.
+  oracle:
+    image: gvenzl/oracle-free:slim-faststart
+    container_name: iso8583-oracle
+    ports:
+      - "1521:1521"
+    environment:
+      # Password for the SYS / SYSTEM administrative accounts.
+      ORACLE_PASSWORD: oracle
+      # The image creates this schema for you on first boot. The app connects
+      # as this user, not as SYSTEM -- same separation you'd have in production.
+      APP_USER: iso8583
+      APP_USER_PASSWORD: iso8583
+    volumes:
+      - oracle-data:/opt/oracle/oradata
+      # Any .sql or .sh dropped in here runs once, on first initialization only.
+      - ./docker/oracle-init:/container-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
+
+  # ---------------------------------------------------------------------------
+  # Apache Kafka (KRaft mode -- no ZooKeeper)
+  # ---------------------------------------------------------------------------
+  # This single node acts as both broker and controller, which is fine for local
+  # development and impossible in production.
+  kafka:
+    image: apache/kafka:latest
+    container_name: iso8583-kafka
+    ports:
+      # Only the host listener is published. 9092 and 9093 stay inside the
+      # Docker network.
+      - "29092:29092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+
+      # Three listeners, because three different callers need different addresses:
+      #   PLAINTEXT      :9092  - other containers (kafka-ui) reach us as "kafka"
+      #   CONTROLLER     :9093  - KRaft consensus, internal only
+      #   PLAINTEXT_HOST :29092 - your Spring app on the Windows host
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,PLAINTEXT_HOST://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+
+      # Single broker, so nothing can be replicated more than once.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      # Don't wait 3 seconds before rebalancing a new consumer group.
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+
+  # ---------------------------------------------------------------------------
+  # Kafka web UI (optional -- only starts with: --profile tools)
+  # ---------------------------------------------------------------------------
+  # Port 8081, deliberately not 8080, so it doesn't collide with your Spring app.
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: iso8583-kafka-ui
+    profiles: ["tools"]
+    depends_on:
+      - kafka
+    ports:
+      - "8081:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      DYNAMIC_CONFIG_ENABLED: "true"
+
+volumes:
+  oracle-data:
+  kafka-data:

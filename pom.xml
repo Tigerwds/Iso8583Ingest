@@ -11,21 +11,8 @@
 	<groupId>dev.rdac</groupId>
 	<artifactId>iso8583-ingest</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
-	<name/>
-	<description/>
-	<url/>
-	<licenses>
-		<license/>
-	</licenses>
-	<developers>
-		<developer/>
-	</developers>
-	<scm>
-		<connection/>
-		<developerConnection/>
-		<tag/>
-		<url/>
-	</scm>
+	<name>ISO 8583 Ingest Service</name>
+	<description>Parses ISO 8583 payment authorization messages, persists them to Oracle, and publishes canonical events to Kafka</description>
 	<properties>
 		<java.version>21</java.version>
 	</properties>

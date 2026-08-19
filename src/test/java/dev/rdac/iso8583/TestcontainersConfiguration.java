@@ -1,4 +1,4 @@
-package dev.rdac.iso8583t;
+package dev.rdac.iso8583;
 
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;

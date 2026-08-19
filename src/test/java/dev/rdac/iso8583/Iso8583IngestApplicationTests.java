@@ -1,4 +1,4 @@
-package dev.rdac.iso8583t;
+package dev.rdac.iso8583;
 
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;

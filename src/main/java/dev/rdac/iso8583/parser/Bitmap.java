@@ -6,6 +6,8 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 public record Bitmap(boolean hasSecondaryBitmap, Set<Integer> presentFields) {
     public Bitmap {
@@ -48,14 +50,6 @@ public record Bitmap(boolean hasSecondaryBitmap, Set<Integer> presentFields) {
             throw new IllegalArgumentException("Incorrect bitmap hex string length.  Must be 16");
 
         // Reject non-hex characters
-        /*Set<Character> hexChars = new HashSet<Character>(Set.of('A','B','C','D','E','F','0','1','2','3','4','5','6','7','8','9'));
-        for (char c : hexStr.toCharArray()) {
-            if (!hexChars.contains(c)) {
-                throw new IllegalArgumentException("The input string does not contain valid hex characters");
-            }
-        }*/
-        /*if (!hexStr.matches("[0-9A-Fa-f]{16}"))
-            throw new IllegalArgumentException("The input string does not contain valid hex characters");*/
         var m = NON_HEX.matcher(hexStr);
         if (m.find())
             throw new IllegalArgumentException("Invalid hex '%s' at index %d".formatted(m.group(), m.start()));
@@ -69,12 +63,7 @@ public record Bitmap(boolean hasSecondaryBitmap, Set<Integer> presentFields) {
 
         //bits 2–64 → the set
         //1 based index, 1-64, not 0-63
-        Set<Integer> presentFields = new HashSet<Integer>();
-        for (int i=2; i<=64; i++) {
-            if (isSet(bytes, i)) {
-                presentFields.add(i);
-            }
-        }
+        Set<Integer> presentFields = IntStream.rangeClosed(2, 64).filter(i -> isSet(bytes, i)).boxed().collect(Collectors.toSet());
 
         return new Bitmap(hasSecondaryBitmap, presentFields);
     }

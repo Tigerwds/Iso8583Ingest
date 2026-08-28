@@ -2,18 +2,18 @@ package dev.rdac.iso8583.parser;
 
 import org.apache.kafka.common.utils.Bytes;
 
-import java.util.HashSet;
-import java.util.HexFormat;
-import java.util.Set;
+import java.util.*;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-public record Bitmap(boolean hasSecondaryBitmap, Set<Integer> presentFields) {
+public record Bitmap(boolean hasSecondaryBitmap, SortedSet<Integer> presentFields) {
     public Bitmap {
-        presentFields = Set.copyOf(presentFields);  // Make immutable copy and rejects nulls
+        //presentFields = Set.copyOf(presentFields);  // Make immutable copy and rejects nulls. Set.copyOf() deliberately randomize iteration order per JVM run, using a salt seeded at startup
+        presentFields  = Collections.unmodifiableSortedSet(new TreeSet<>(presentFields));   //Make a copy but keep sorted.
         //Each char is 4 bits.  there are 16 chars in the input hex string. So a single bitmap is 4x16 = 64
 
+        // Need presentFields sorted to match the input (bits 1 - 64) when parsing.
     }
 
     /*
@@ -33,7 +33,7 @@ public record Bitmap(boolean hasSecondaryBitmap, Set<Integer> presentFields) {
     }
 
     private static final Pattern NON_HEX = Pattern.compile("[^0-9A-Fa-f]"); //^[^...] is a negated class — matches anything that isn't hex
-    private final static HexFormat HEX_FORMAT = HexFormat.of();
+    private final static HexFormat HEX_FORMAT = HexFormat.of(); // Static factory which returns an instance of a hex formatter.  Used for Hex->byte/binary conversion.
 
     public static Bitmap parse(String hexStr) {
         //primary bitmap    64 bits    fields 1–64
@@ -63,7 +63,7 @@ public record Bitmap(boolean hasSecondaryBitmap, Set<Integer> presentFields) {
 
         //bits 2–64 → the set
         //1 based index, 1-64, not 0-63
-        Set<Integer> presentFields = IntStream.rangeClosed(2, 64).filter(i -> isSet(bytes, i)).boxed().collect(Collectors.toSet());
+        SortedSet<Integer> presentFields = IntStream.rangeClosed(2, 64).filter(i -> isSet(bytes, i)).boxed().collect(Collectors.toCollection(TreeSet::new));  //Supplier, same as: ()->new TreeSet<>()
 
         return new Bitmap(hasSecondaryBitmap, presentFields);
     }

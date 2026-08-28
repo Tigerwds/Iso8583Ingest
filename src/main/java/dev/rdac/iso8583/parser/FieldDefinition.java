@@ -19,7 +19,8 @@ public sealed interface FieldDefinition {
     }
 
     /*
-    Types nested in an interface are implicitly public static, so all three stay public. And because they're in the same file, permits can be omitted
+    Types nested in an interface are implicitly public static, so all three stay public. And because they're in the same file, permits can be omitted.
+    Example: sealed interface FieldDefinition permits Fixed, LlVar, LllVar
      */
     record Fixed(int number, String name, int length) implements FieldDefinition
     {

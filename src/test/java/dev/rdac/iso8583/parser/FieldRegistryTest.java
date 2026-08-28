@@ -26,7 +26,7 @@ public class FieldRegistryTest {
     }
 
     @Test
-    void addDefinitionsSatisfyTheirInvariants() {
+    void allDefinitionsSatisfyTheirInvariants() {
         // no duplicate field numbers
         var defList = FieldRegistry.definitions();
         assertThat(defList).extracting(FieldDefinition::number).doesNotHaveDuplicates();

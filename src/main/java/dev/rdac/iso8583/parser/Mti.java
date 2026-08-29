@@ -21,13 +21,13 @@ public record Mti(int version, int clzz, int function, int originator ) {
     public static Mti parse(String value) {
         // reject null
         if (value == null)
-            throw new IllegalArgumentException("MTI must not be null");
+            throw new Iso8583ParseException("MTI must not be null");
         // reject anything not exactly 4 characters
         if (value.length() != 4)
-            throw new IllegalArgumentException("Length must be 4");
+            throw new Iso8583ParseException("Length must be 4");
         // reject non-digits
         if (!value.matches("\\d{4}"))
-            throw new IllegalArgumentException("MTI must be 4 digits");
+            throw new Iso8583ParseException("MTI must be 4 digits");
         // extract the four digits
         // delegate to the canonical constructor
 

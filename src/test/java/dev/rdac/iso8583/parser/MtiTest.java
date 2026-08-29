@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.*;
 
 public class MtiTest {
 
-    // 0220 parses into its four components — versio n 0, class 2 (financial), function 2 (advice), originator 0 (acquirer)
+    // 0220 parses into its four components — version 0, class 2 (financial), function 2 (advice), originator 0 (acquirer)
     @Test
     void parsesMtiAllFourComponents() {
         // Act
@@ -19,14 +19,14 @@ public class MtiTest {
     void rejectMtiLengthNotFourException() {
         // Act
         // Assert
-        assertThatThrownBy(() -> Mti.parse("022")).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Length must be 4");
+        assertThatThrownBy(() -> Mti.parse("022")).isInstanceOf(Iso8583ParseException.class).hasMessageContaining("Length must be 4");
     }
 
     @Test
     void rejectNonNumericMti() {
         // Act
         // Assert
-        assertThatThrownBy(() -> Mti.parse("d111")).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("MTI must be 4 digits");
+        assertThatThrownBy(() -> Mti.parse("d111")).isInstanceOf(Iso8583ParseException.class).hasMessageContaining("MTI must be 4 digits");
     }
 
     @Test

@@ -32,4 +32,8 @@ class MessageCursor {
         }
         return num;
     }
+
+    public boolean isExhausted() {
+        return message.length()-1 < currentPos;
+    }
 }

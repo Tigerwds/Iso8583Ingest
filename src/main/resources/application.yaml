@@ -1,0 +1,20 @@
+spring:
+  application:
+    name: iso8583-ingest
+
+  datasource:
+    url: ${ORACLE_URL:jdbc:oracle:thin:@localhost:1521/FREEPDB1}
+    username: ${ORACLE_USER:iso8583}
+    password: ${ORACLE_PASSWORD:iso8583}
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:localhost:29092}
+
+management:
+  endpoint:
+    health:
+      show-details: always

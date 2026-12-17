@@ -6,6 +6,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -31,6 +32,20 @@ class MessageControllerTest {
                      .andExpect(jsonPath("$.mti.originator").value(0))
                      .andExpect(jsonPath("$.fields['2']").value("4111111111111111"))
                      .andExpect(jsonPath("$.fields['39']").value("00"));
+    }
+
+    @Test
+    void returnsFieldsInAscendingOrderInJson() throws Exception {
+     // jsonPath can't see key order, so check the raw body: keys must appear 2, 3, 4, 11, 39.
+     String body = mockMvc.perform(post("/messages")
+                     .contentType(MediaType.APPLICATION_JSON)
+                     .content("""
+                             {"message": "0220702000000200000016411111111111111100000000000001000000012300"}
+                             """))
+                     .andExpect(status().isOk())
+                     .andReturn().getResponse().getContentAsString();
+
+     assertThat(body).containsSubsequence("\"2\":", "\"3\":", "\"4\":", "\"11\":", "\"39\":");
     }
 
     @Test

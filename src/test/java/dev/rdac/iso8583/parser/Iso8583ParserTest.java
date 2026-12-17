@@ -28,6 +28,17 @@ public class Iso8583ParserTest {
     }
 
     @Test
+    public void fieldsAreInAscendingFieldNumberOrder() {
+        // isEqualTo(Map.of(...)) above ignores order, so check iteration order explicitly.
+        // With the old Map.copyOf this was unspecified and varied per JVM run (e.g. 3, 4, 39, 11, 2).
+        String message = "0220702000000200000016411111111111111100000000000001000000012300";
+
+        Iso8583Message parsedMessage = Iso8583Parser.parse(message);
+
+        assertThat(parsedMessage.fields().keySet()).containsExactly(2, 3, 4, 11, 39);
+    }
+
+    @Test
     public void secondaryBitmapRejected() {
         String message = "0220802000000200000016411111111111111100000000000001000000012300";
         assertThatThrownBy(()->Iso8583Parser.parse(message)).isInstanceOf(Iso8583ParseException.class).hasMessageContaining("Secondary");

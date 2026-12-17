@@ -1,12 +1,12 @@
 package dev.rdac.iso8583.parser;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.SortedMap;
+import java.util.TreeMap;
 
 public final class Iso8583Parser {
     private Iso8583Parser() {};
     public static Iso8583Message parse(String message) {
-        Map<Integer, String> genericMap = new HashMap<>();
+        SortedMap<Integer, String> genericMap = new TreeMap<>();
         // Init the message cursor
         MessageCursor mc = new MessageCursor(message);
         //MTI

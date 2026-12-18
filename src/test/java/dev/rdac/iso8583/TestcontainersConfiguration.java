@@ -9,8 +9,9 @@ import org.testcontainers.utility.DockerImageName;
 
 import java.time.Duration;
 
+// Public so integration tests in sub-packages (e.g. ingest) can @Import it.
 @TestConfiguration(proxyBeanMethods = false)
-class TestcontainersConfiguration {
+public class TestcontainersConfiguration {
 
 	@Bean
 	@ServiceConnection

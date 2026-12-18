@@ -7,9 +7,11 @@ spring:
     username: ${ORACLE_USER:iso8583}
     password: ${ORACLE_PASSWORD:iso8583}
 
+  # Flyway owns the schema (src/main/resources/db/migration) and runs before JPA.
+  # Hibernate only checks that the tables match the entities and fails fast if not.
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
 
   kafka:
     bootstrap-servers: ${KAFKA_SERVERS:localhost:29092}

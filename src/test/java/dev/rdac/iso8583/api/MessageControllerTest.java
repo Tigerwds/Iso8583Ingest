@@ -1,20 +1,56 @@
 package dev.rdac.iso8583.api;
 
+import dev.rdac.iso8583.ingest.MessageIngestService;
+import dev.rdac.iso8583.parser.Iso8583Parser;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+// @WebMvcTest loads only the web layer (controllers, advice, validation, JSON), not
+// services, repositories or a datasource. The service is replaced with a Mockito mock.
 @WebMvcTest(MessageController.class)
 class MessageControllerTest {
+    private static final String SAMPLE =
+            "0220702000000200000016411111111111111100000000000001000000012300";
+
     @Autowired
     MockMvc mockMvc;
+
+    @MockitoBean
+    MessageIngestService ingestService;
+
+    @BeforeEach
+    void delegateToRealParser() {
+        // The mock skips persistence but still parses, so the existing HTTP assertions
+        // (fields, ordering, 400 on malformed input) keep testing real behaviour.
+        when(ingestService.ingest(anyString()))
+                .thenAnswer(invocation -> Iso8583Parser.parse(invocation.getArgument(0)));
+    }
+
+    @Test
+    void passesRawMessageToIngestService() throws Exception {
+     mockMvc.perform(post("/messages")
+                     .contentType(MediaType.APPLICATION_JSON)
+                     .content("""
+                             {"message": "%s"}
+                             """.formatted(SAMPLE)))
+                     .andExpect(status().isOk());
+
+     verify(ingestService).ingest(SAMPLE);
+    }
 
     @Test
     void parsesValidMessage() throws Exception {
@@ -57,6 +93,9 @@ class MessageControllerTest {
                              {"message": ""}
                              """))
                      .andExpect(status().isBadRequest()); //400
+
+     // Bean validation rejects the request before the controller method runs.
+     verify(ingestService, never()).ingest(anyString());
     }
 
     @Test

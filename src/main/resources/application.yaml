@@ -16,6 +16,11 @@ spring:
   kafka:
     bootstrap-servers: ${KAFKA_SERVERS:localhost:29092}
 
+# Transactional outbox (dev.rdac.iso8583.outbox.OutboxProperties).
+app:
+  outbox:
+    topic: auth-messages
+
 management:
   endpoint:
     health:

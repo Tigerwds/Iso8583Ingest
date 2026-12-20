@@ -20,6 +20,12 @@ spring:
 app:
   outbox:
     topic: auth-messages
+    partitions: 3
+    relay:
+      enabled: true
+      poll-interval: 1s
+      batch-size: 100
+      send-timeout: 10s
 
 management:
   endpoint:

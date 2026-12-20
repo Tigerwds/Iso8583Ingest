@@ -42,14 +42,16 @@ public class MessageIngestService {
      * transaction: all or nothing. Nothing is sent to Kafka here; the relay does that after
      * the commit.
      *
-     * @return the parsed message (unmasked; masking applies only to what is stored)
+     * @return what was stored: the database id and the fields with the PAN already masked.
+     *         The full card number never leaves this method, so callers can't echo it back.
      */
     @Transactional
-    public Iso8583Message ingest(String raw) {
+    public AuthMessageReceived ingest(String raw) {
         Iso8583Message parsed = Iso8583Parser.parse(raw);
         AuthMessage saved = repository.save(AuthMessageMapper.toEntity(parsed, Instant.now(clock)));
+        AuthMessageReceived stored = AuthMessageReceived.from(saved);
         outboxWriter.append(AuthMessageReceived.AGGREGATE_TYPE, saved.getId(),
-                AuthMessageReceived.EVENT_TYPE, AuthMessageReceived.from(saved));
-        return parsed;
+                AuthMessageReceived.EVENT_TYPE, stored);
+        return stored;
     }
 }

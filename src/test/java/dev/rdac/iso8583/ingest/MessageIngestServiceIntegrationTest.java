@@ -70,9 +70,13 @@ class MessageIngestServiceIntegrationTest {
     void storesMessageWithMaskedPan() {
         long before = repository.count();
 
-        ingestService.ingest(SAMPLE);
+        AuthMessageReceived returned = ingestService.ingest(SAMPLE);
 
         assertThat(repository.count()).isEqualTo(before + 1);
+
+        // What the caller gets back is the stored view: masked, and with the new row's id.
+        assertThat(returned.fields()).containsEntry(2, "411111******1111");
+        assertThat(returned.fields().values()).doesNotContain("4111111111111111");
 
         // Read in a new transaction: fields is LAZY, so touching it outside one would throw
         // LazyInitializationException. getFields() copies, which forces the load here.
@@ -80,6 +84,7 @@ class MessageIngestServiceIntegrationTest {
             Long newestId = entityManager
                     .createQuery("select max(m.id) from AuthMessage m", Long.class)
                     .getSingleResult();
+            assertThat(returned.messageId()).isEqualTo(newestId);
             AuthMessage message = repository.findById(newestId).orElseThrow();
             return new StoredMessage(message.getMti(), message.getReceivedAt(), message.getFields());
         });

@@ -1,7 +1,10 @@
 package dev.rdac.iso8583.api;
 
+import dev.rdac.iso8583.ingest.AuthMessageReceived;
 import dev.rdac.iso8583.ingest.MessageIngestService;
 import dev.rdac.iso8583.parser.Iso8583Parser;
+import dev.rdac.iso8583.persistence.AuthMessage;
+import dev.rdac.iso8583.persistence.AuthMessageMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -9,6 +12,9 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.Instant;
+import java.util.TreeMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -32,12 +38,19 @@ class MessageControllerTest {
     @MockitoBean
     MessageIngestService ingestService;
 
+    private static final Instant RECEIVED_AT = Instant.parse("2026-12-17T10:15:30.123456Z");
+
     @BeforeEach
-    void delegateToRealParser() {
-        // The mock skips persistence but still parses, so the existing HTTP assertions
-        // (fields, ordering, 400 on malformed input) keep testing real behaviour.
-        when(ingestService.ingest(anyString()))
-                .thenAnswer(invocation -> Iso8583Parser.parse(invocation.getArgument(0)));
+    void delegateToRealParserAndMapper() {
+        // The mock skips the database but still runs the real parser and mapper (including
+        // PAN masking), so the HTTP assertions test real behaviour. Malformed input still
+        // throws Iso8583ParseException → 400. The id is what the database would assign.
+        when(ingestService.ingest(anyString())).thenAnswer(invocation -> {
+            AuthMessage entity = AuthMessageMapper.toEntity(
+                    Iso8583Parser.parse(invocation.getArgument(0)), RECEIVED_AT);
+            return new AuthMessageReceived(42L, entity.getMti(), entity.getReceivedAt(),
+                    new TreeMap<>(entity.getFields()));
+        });
     }
 
     @Test
@@ -53,21 +66,35 @@ class MessageControllerTest {
     }
 
     @Test
-    void parsesValidMessage() throws Exception {
-     // POST the fixture as JSON → 200, body contains the parsed MTI and fields
-     // {"mti":{"version":0,"messageClass":2,...},"fields":{...}}
+    void returnsStoredMessage() throws Exception {
+     // POST the fixture as JSON → 200, body is the stored message:
+     // {"id":42,"mti":"0220","receivedAt":"...","fields":{"2":"411111******1111",...}}
      mockMvc.perform(post("/messages")
                      .contentType(MediaType.APPLICATION_JSON)
                      .content("""
                              {"message": "0220702000000200000016411111111111111100000000000001000000012300"}
                              """))
                      .andExpect(status().isOk()) //200
-                     .andExpect(jsonPath("$.mti.version").value(0))
-                     .andExpect(jsonPath("$.mti.clzz").value(2))
-                     .andExpect(jsonPath("$.mti.function").value(2))
-                     .andExpect(jsonPath("$.mti.originator").value(0))
-                     .andExpect(jsonPath("$.fields['2']").value("4111111111111111"))
+                     .andExpect(jsonPath("$.id").value(42))
+                     .andExpect(jsonPath("$.mti").value("0220"))
+                     .andExpect(jsonPath("$.receivedAt").value("2026-12-17T10:15:30.123456Z"))
+                     .andExpect(jsonPath("$.fields['3']").value("000000"))
                      .andExpect(jsonPath("$.fields['39']").value("00"));
+    }
+
+    @Test
+    void neverReturnsTheFullCardNumber() throws Exception {
+     String body = mockMvc.perform(post("/messages")
+                     .contentType(MediaType.APPLICATION_JSON)
+                     .content("""
+                             {"message": "%s"}
+                             """.formatted(SAMPLE)))
+                     .andExpect(status().isOk())
+                     .andExpect(jsonPath("$.fields['2']").value("411111******1111"))
+                     .andReturn().getResponse().getContentAsString();
+
+     // Checked on the raw body too, so a full PAN anywhere in the response fails the test.
+     assertThat(body).doesNotContain("4111111111111111");
     }
 
     @Test

@@ -21,6 +21,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -38,11 +40,14 @@ import static org.assertj.core.api.Assertions.fail;
  * and calls {@link OutboxRelay#publishPending()} itself, deciding exactly when publishing
  * happens.
  *
+ * <p>The same goes for {@link OutboxCleanup}: {@code app.outbox.cleanup.enabled=false} removes
+ * the scheduled bean and the test runs its own with a known clock.
+ *
  * <p>The reused Oracle may hold unsent events from earlier runs, so the relay is drained and the
  * test then looks for its own record by key. The Kafka container is not reused, so the topic
  * only holds what this run published.
  */
-@SpringBootTest(properties = "app.outbox.relay.enabled=false")
+@SpringBootTest(properties = {"app.outbox.relay.enabled=false", "app.outbox.cleanup.enabled=false"})
 @Import(TestcontainersConfiguration.class)
 class OutboxIntegrationTest {
 
@@ -97,6 +102,40 @@ class OutboxIntegrationTest {
 
         // Nothing left: a second run publishes nothing, so the event isn't sent twice.
         assertThat(relay.publishPending()).isZero();
+    }
+
+    @Test
+    void cleanupDeletesOnlyEventsSentBeforeTheRetentionPeriod() {
+        // Retention is 7 days by default. Times are relative to now so that rows left by
+        // earlier runs (sent at real times) don't confuse the result.
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        OutboxEvent sentLongAgo = saveEvent(now.minus(Duration.ofDays(9)), now.minus(Duration.ofDays(8)));
+        OutboxEvent sentRecently = saveEvent(now.minus(Duration.ofDays(2)), now.minus(Duration.ofDays(1)));
+        OutboxEvent neverSent = saveEvent(now.minus(Duration.ofDays(30)), null);
+        try {
+            OutboxCleanup cleanup = new OutboxCleanup(repository, transactionTemplate, properties,
+                    Clock.fixed(now, ZoneOffset.UTC));
+
+            // At least ours; rows from earlier runs older than 7 days may go too.
+            assertThat(cleanup.deleteExpired()).isPositive();
+
+            assertThat(repository.existsById(sentLongAgo.getId())).isFalse();   // past retention
+            assertThat(repository.existsById(sentRecently.getId())).isTrue();   // within retention
+            assertThat(repository.existsById(neverSent.getId())).isTrue();      // unsent: never deleted
+        } finally {
+            // Don't leave test rows in the reused database (the unsent one would get published).
+            repository.deleteAllById(List.of(sentRecently.getId(), neverSent.getId()));
+        }
+    }
+
+    /** Saves an event created at {@code createdAt}, marked sent at {@code sentAt} unless null. */
+    private OutboxEvent saveEvent(Instant createdAt, Instant sentAt) {
+        OutboxEvent event = new OutboxEvent("CleanupTest", 1L, "CleanupTestEvent",
+                properties.topic(), "{}", createdAt);
+        if (sentAt != null) {
+            event.markSent(sentAt);
+        }
+        return repository.save(event);
     }
 
     private OutboxEvent newestEvent() {

@@ -26,6 +26,10 @@ app:
       poll-interval: 1s
       batch-size: 100
       send-timeout: 10s
+    cleanup:
+      enabled: true
+      retention: 7d
+      interval: 1h
 
 management:
   endpoint:

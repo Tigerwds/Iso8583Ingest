@@ -51,7 +51,8 @@ class OutboxRelayTest {
         // and there is no database behind them.
         TransactionTemplate transactionTemplate = new TransactionTemplate(mock(PlatformTransactionManager.class));
         OutboxProperties properties = new OutboxProperties("auth-messages", 3,
-                new OutboxProperties.Relay(true, Duration.ofSeconds(1), 100, Duration.ofSeconds(1)));
+                new OutboxProperties.Relay(true, Duration.ofSeconds(1), 100, Duration.ofSeconds(1)),
+                new OutboxProperties.Cleanup(false, Duration.ofDays(7), Duration.ofHours(1)));
 
         relay = new OutboxRelay(repository, kafkaTemplate, transactionTemplate, properties,
                 Clock.fixed(NOW, ZoneOffset.UTC));

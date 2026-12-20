@@ -1,6 +1,8 @@
 package dev.rdac.iso8583.ingest;
 
 import dev.rdac.iso8583.TestcontainersConfiguration;
+import dev.rdac.iso8583.outbox.OutboxEvent;
+import dev.rdac.iso8583.outbox.OutboxEventRepository;
 import dev.rdac.iso8583.parser.Iso8583ParseException;
 import dev.rdac.iso8583.persistence.AuthMessage;
 import dev.rdac.iso8583.persistence.AuthMessageRepository;
@@ -56,6 +58,9 @@ class MessageIngestServiceIntegrationTest {
     AuthMessageRepository repository;
 
     @Autowired
+    OutboxEventRepository outboxRepository;
+
+    @Autowired
     EntityManager entityManager;
 
     @Autowired
@@ -91,13 +96,45 @@ class MessageIngestServiceIntegrationTest {
     }
 
     @Test
+    void recordsOutboxEventForTheStoredMessage() {
+        ingestService.ingest(SAMPLE);
+
+        // The event whose aggregate_id is the message just stored. Not checking sent_at: the
+        // scheduled relay runs in this context too and may already have published it.
+        OutboxEvent event = transactionTemplate.execute(status -> {
+            Long messageId = entityManager
+                    .createQuery("select max(m.id) from AuthMessage m", Long.class)
+                    .getSingleResult();
+            return entityManager
+                    .createQuery("select e from OutboxEvent e where e.aggregateId = :id", OutboxEvent.class)
+                    .setParameter("id", messageId)
+                    .getSingleResult();   // exactly one event per message, or this throws
+        });
+
+        assertThat(event.getAggregateType()).isEqualTo("AuthMessage");
+        assertThat(event.getEventType()).isEqualTo("AuthMessageReceived");
+        assertThat(event.getTopic()).isEqualTo("auth-messages");
+        assertThat(event.getCreatedAt()).isEqualTo(FIXED_NOW);
+        // The whole payload: field order is fixed (record components, then a TreeMap), so an
+        // exact comparison also pins down the event contract consumers rely on.
+        assertThat(event.getPayload()).isEqualTo(
+                "{\"messageId\":" + event.getAggregateId()
+                        + ",\"mti\":\"0220\",\"receivedAt\":\"2026-12-17T10:15:30.123456Z\""
+                        + ",\"fields\":{\"2\":\"411111******1111\",\"3\":\"000000\",\"4\":\"000000010000\""
+                        + ",\"11\":\"000123\",\"39\":\"00\"}}");
+        assertThat(event.getPayload()).doesNotContain("4111111111111111");
+    }
+
+    @Test
     void malformedMessageStoresNothing() {
-        long before = repository.count();
+        long messagesBefore = repository.count();
+        long eventsBefore = outboxRepository.count();
 
         assertThatThrownBy(() -> ingestService.ingest("garbage"))
                 .isInstanceOf(Iso8583ParseException.class);
 
-        assertThat(repository.count()).isEqualTo(before);
+        assertThat(repository.count()).isEqualTo(messagesBefore);
+        assertThat(outboxRepository.count()).isEqualTo(eventsBefore);
     }
 
     private record StoredMessage(String mti, Instant receivedAt, Map<Integer, String> fields) { }

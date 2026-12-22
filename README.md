@@ -1,5 +1,7 @@
 # iso8583-ingest
 
+[![CI](https://github.com/Tigerwds/Iso8583Ingest/actions/workflows/ci.yml/badge.svg)](https://github.com/Tigerwds/Iso8583Ingest/actions/workflows/ci.yml)
+
 A Spring Boot service that accepts ISO 8583 card authorization messages over HTTP, parses them,
 stores them in Oracle with the card number masked, and publishes an event for each one to Kafka
 through a **transactional outbox**.
